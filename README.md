@@ -25,3 +25,11 @@ instructions from https://ocaml.org/docs/installing-ocaml
 5. init opam env again: `eval $(opam env)`
 
 6. confirm that utop works: `utop` (`#quit;;` to exit)
+
+## usage
+
+1. `dune exec ./bin/main.exe`
+
+2. do agent stuff
+
+3. ctrl+d to exit
