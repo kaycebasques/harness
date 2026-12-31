@@ -1,9 +1,5 @@
 type tool_call = { name : string; input : string }
 
-type role =
-  | User
-  | Assistant
-
 type message =
   | User of string
   | Assistant of string
@@ -12,38 +8,52 @@ type message =
 
 type response = Reply of string | Call_tool of tool_call
 
-
-
-let role_name role =
-  match role with
-  | User -> "you"
-  | Assistant -> "agent"
-
 let print_message msg =
   match msg with
   | User text -> print_endline ("you> " ^ text)
-  | Assistant text -> print_endline ("agent>" ^ text)
-  | Tool_use call ->
+  | Assistant text -> print_endline ("agent> " ^ text)
+  | Tool_use call -> 
       print_endline (Printf.sprintf "tool> %s(%s)" call.name call.input)
   | Tool_result output -> print_endline ("result> " ^ output)
 
 let fake_model messages =
-  let count = List.length messages in
-    Printf.sprintf "I see %d message(s) in the convo." count
+  match List.rev messages with
+  | Tool_result output :: _ -> Reply ("Tool returned: " ^ output)
+  | User input :: _ -> (
+    match String.split_on_char ' ' input with
+    | [ "read"; path ] -> Call_tool { name = "read_file"; input = path}
+    | _ -> Reply ("You said: " ^ input))
+  | _ -> Reply "Nothing to say."
+
+let fake_tool call =
+  match call.name with
+  | "read_file" -> Printf.sprintf "(fake contents of %s)" call.input
+  | _ -> "unknown tool: " ^ call.name
 
 let read_prompt () =
   print_string "you> ";
   flush stdout;
   In_channel.input_line stdin
 
-let rec loop model messages =
+let rec run_turn model run_tool messages =
+  match model (List.rev messages) with
+  | Reply text ->
+      let msg = Assistant text in
+      print_message msg;
+      msg :: messages
+  | Call_tool call ->
+      let call_msg = Tool_use call in
+      print_message call_msg;
+      let output = run_tool call in
+      let result_msg = Tool_result output in
+      print_message result_msg;
+      run_turn model run_tool (result_msg :: call_msg :: messages)
+
+let rec loop model run_tool messages =
   match read_prompt () with
   | None -> print_newline ()
   | Some input ->
-    let messages = { role = User; content = input } :: messages in
-      let reply = model (List.rev messages) in
-        let assistant_msg = { role = Assistant; content = reply } in
-          print_message assistant_msg;
-    loop model (assistant_msg :: messages)
+      let messages = run_turn model run_tool (User input :: messages) in
+      loop model run_tool messages
 
-let () = loop fake_model []
+let () = loop fake_model fake_tool []
